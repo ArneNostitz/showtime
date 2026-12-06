@@ -170,6 +170,31 @@ class ListPlayNextTests(TestCase):
         )
 
     @patch("app.vidsrc.tv_episode_ranges")
+    def test_newest_unwatched_sorts_by_last_watched(self, mock_ranges):
+        """Recently watched shows with a new episode come first.
+
+        A show without a new episode goes last even if it was watched most
+        recently.
+        """
+        mock_ranges.return_value = {}
+        Episode.objects.filter(related_season__related_tv=self.old_tv).update(
+            end_date=self.now - timedelta(days=1),
+        )
+        Episode.objects.filter(related_season__related_tv=self.new_tv).update(
+            end_date=self.now - timedelta(days=5),
+        )
+        Episode.objects.filter(
+            related_season__related_tv=self.caught_up_tv,
+        ).update(end_date=self.now)
+
+        tv_list = self._tv_list(MediaSortChoices.NEWEST_UNWATCHED)
+
+        self.assertEqual(
+            [tv.id for tv in tv_list],
+            [self.old_tv.id, self.new_tv.id, self.caught_up_tv.id],
+        )
+
+    @patch("app.vidsrc.tv_episode_ranges")
     def test_newest_unwatched_sort_requires_vidsrc_link(self, mock_ranges):
         """A new episode VidSrc doesn't have yet doesn't move the show up."""
         mock_ranges.return_value = {"200": {1: (1, 2)}, "100": {1: (1, 3)}}

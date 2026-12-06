@@ -1,5 +1,6 @@
 import contextlib
 import logging
+import random
 import re
 from pathlib import Path
 from urllib.parse import urlparse
@@ -32,6 +33,7 @@ from app.models import (
     Book,
     Comic,
     Game,
+    HiddenMedia,
     Item,
     Manga,
     MediaTypes,
@@ -338,16 +340,13 @@ def _prepare_list_items(request, media_list, media_type):
         _set_play_url(request, media)
 
 
-@require_GET
-def media_list_item(request, media_type, instance_id):
-    """Return a single refreshed media list entry (grid card or table row)."""
-    model = apps.get_model(app_label="app", model_name=media_type)
-    queryset = BasicMedia.objects._apply_prefetch_related(
-        model.objects.filter(user=request.user).select_related("item"),
-        media_type,
+def _render_media_list_item(request, media_type, media):
+    """Render a single media list entry (grid card or table row)."""
+    media.repeats = (
+        apps.get_model(app_label="app", model_name=media_type)
+        .objects.filter(user=request.user, item=media.item)
+        .count()
     )
-    media = get_object_or_404(queryset, id=instance_id)
-    media.repeats = model.objects.filter(user=request.user, item=media.item).count()
     _prepare_list_items(request, [media], media_type)
 
     layout = getattr(request.user, f"{media_type}_layout")
@@ -364,6 +363,44 @@ def media_list_item(request, media_type, instance_id):
         context = {"media": media}
     context["media_type"] = media_type
     return render(request, template_name, context)
+
+
+@require_GET
+def media_list_item(request, media_type, instance_id):
+    """Return a single refreshed media list entry (grid card or table row)."""
+    model = apps.get_model(app_label="app", model_name=media_type)
+    queryset = BasicMedia.objects._apply_prefetch_related(
+        model.objects.filter(user=request.user).select_related("item"),
+        media_type,
+    )
+    media = get_object_or_404(queryset, id=instance_id)
+    return _render_media_list_item(request, media_type, media)
+
+
+@require_POST
+def media_mark_watched(request):
+    """Quick-mark a movie as watched from the media list."""
+    media_type = request.POST.get("media_type")
+    instance_id = request.POST.get("instance_id")
+    if media_type != MediaTypes.MOVIE.value or not instance_id:
+        return HttpResponseBadRequest("Only movies can be quick-marked.")
+
+    media = BasicMedia.objects.get_media(request.user, media_type, instance_id)
+    now = timezone.now().replace(second=0, microsecond=0)
+    try:
+        release_date = services.get_media_metadata(
+            media_type,
+            media.item.media_id,
+            media.item.source,
+        ).get("release_date")
+    except services.ProviderAPIError:
+        release_date = None
+    media.status = Status.COMPLETED.value
+    media.end_date = request.user.resolve_watch_date(now, release_date)
+    media.save()
+    logger.info("%s marked as watched from the media list.", media)
+
+    return _render_media_list_item(request, media_type, media)
 
 
 @require_GET
@@ -1407,6 +1444,111 @@ def discover_mood(request):
 
     context = {"result": result, "again_url": request.get_full_path()}
     return render(request, "app/components/discover_mood.html", context)
+
+
+DISCOVER_ACTIONS = ("watched", "like", "dislike", "unwanted")
+DISCOVER_SCORES = {"like": 8, "dislike": 2}
+
+
+@require_POST
+def discover_action(request):
+    """Log feedback on a discovery item: watched, rated or hidden."""
+    media_type = request.POST.get("media_type")
+    media_id = request.POST.get("media_id")
+    source = request.POST.get("source", Sources.TMDB.value)
+    action = request.POST.get("action")
+    if (
+        media_type not in recs.SUPPORTED_MEDIA_TYPES
+        or not media_id
+        or action not in DISCOVER_ACTIONS
+    ):
+        return HttpResponseBadRequest("Invalid discover action")
+
+    media_id = str(media_id)
+    if action == "unwanted":
+        HiddenMedia.objects.get_or_create(
+            user=request.user,
+            source=source,
+            media_type=media_type,
+            media_id=media_id,
+        )
+        return render(
+            request,
+            "app/components/discover_dismissed.html",
+            {"note": "Hidden from recommendations", "hidden": True},
+        )
+
+    metadata = services.get_media_metadata(media_type, media_id, source)
+    item, _ = Item.objects.get_or_create(
+        media_id=media_id,
+        source=source,
+        media_type=media_type,
+        defaults={
+            "title": metadata["title"],
+            "image": metadata.get("image") or "",
+        },
+    )
+    model = apps.get_model(app_label="app", model_name=media_type)
+    media = model.objects.filter(item=item, user=request.user).first()
+    if media is None:
+        media = model(item=item, user=request.user)
+
+    now = timezone.now().replace(second=0, microsecond=0)
+    release_date = metadata.get("release_date") or metadata.get("first_air_date")
+    media.status = Status.COMPLETED.value
+    media.end_date = request.user.resolve_watch_date(now, release_date)
+    if action in DISCOVER_SCORES:
+        media.score = DISCOVER_SCORES[action]
+    media.save()
+    logger.info("%s %s from discover.", media, action)
+
+    notes = {
+        "watched": "Marked as watched",
+        "like": "Watched · liked",
+        "dislike": "Watched · disliked",
+    }
+    return render(
+        request,
+        "app/components/discover_dismissed.html",
+        {"note": notes[action], "hidden": False},
+    )
+
+
+@require_GET
+def discover_lucky(request):
+    """Return a random pick across the user's enabled media types."""
+    enabled = [
+        media_type
+        for media_type, enabled_flag in (
+            (MediaTypes.MOVIE.value, request.user.movie_enabled),
+            (MediaTypes.TV.value, request.user.tv_enabled),
+        )
+        if enabled_flag
+    ]
+    media_type = request.GET.get("media_type")
+    if media_type not in enabled:
+        if not enabled:
+            return HttpResponseBadRequest("No media types enabled")
+        media_type = random.choice(enabled)  # noqa: S311
+
+    session_key = "discover_lucky_picks"
+    profile = recs.build_profile(request.user)
+    result = recs.lucky(
+        profile,
+        media_type,
+        exclude=_recent_picks(request, session_key, media_type),
+    )
+    if result["pick"]:
+        _remember_pick(request, session_key, result["pick"])
+        _with_genre_labels([result["pick"], *result["alternatives"]])
+
+    context = {
+        "result": result,
+        "label": f"Feeling lucky · {media_type}",
+        "again_url": request.get_full_path(),
+        "again_label": "Feeling luckier",
+    }
+    return render(request, "app/components/discover_lucky.html", context)
 
 
 @require_GET

@@ -126,7 +126,22 @@
     <a href="{{ item|media_url }}"
        class="text-sm font-semibold text-white hover:text-indigo-400 transition duration-300 line-clamp-1 min-w-0"
        title="{{ title }}">{{ title }}</a>
-    {% include "app/components/list_play_button.html" %}
+    <div class="flex shrink-0 items-center gap-1.5">
+      {% include "app/components/list_play_button.html" %}
+      {% if in_media_list and item.media_type == MediaTypes.MOVIE.value %}
+        <button type="button"
+                hx-post="{% url 'media_mark_watched' %}"
+                hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+                hx-vals='{"media_type": "{{ item.media_type }}", "instance_id": "{{ media.id }}"}'
+                hx-target="closest [data-media-item]"
+                hx-swap="innerHTML"
+                title="Mark as watched"
+                aria-label="Mark as watched"
+                class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-emerald-600/80 text-white transition-colors hover:bg-emerald-500">
+          {% include "app/icons/checkmark.svg" with classes="w-4 h-4" %}
+        </button>
+      {% endif %}
+    </div>
   </div>
 
   {% if show_watchlist and not media and item.media_type != MediaTypes.EPISODE.value %}

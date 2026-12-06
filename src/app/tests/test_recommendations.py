@@ -381,6 +381,103 @@ class DiscoverViewTests(RecommendationsTestBase):
                 model.objects.filter(user=self.user, item__media_id="500").count(), 1
             )
 
+    @patch("app.providers.tmdb.discover")
+    def test_lucky(self, discover, _mock):
+        """Feeling lucky returns a random untracked pick."""
+        discover.return_value = {
+            "page": 1,
+            "total_pages": 1,
+            "results": [rec(600), rec(601)],
+        }
+        response = self.client.get(
+            reverse("discover_lucky"), {"media_type": "movie"}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Feeling lucky")
+        self.assertContains(response, "Title 60")
+        self.assertIn("discover_lucky_picks", self.client.session)
+
+    @patch("app.providers.services.get_media_metadata")
+    def test_discover_action_watched(self, metadata, _mock):
+        """Watched logs the title as completed with today's date."""
+        metadata.return_value = {
+            "title": "Film",
+            "image": "http://x/i.jpg",
+            "release_date": "2020-01-01",
+            "max_progress": 1,
+        }
+        response = self.client.post(
+            reverse("discover_action"),
+            {
+                "media_id": "600",
+                "source": Sources.TMDB.value,
+                "media_type": "movie",
+                "action": "watched",
+            },
+        )
+        self.assertContains(response, "Marked as watched")
+        media = Movie.objects.get(user=self.user, item__media_id="600")
+        self.assertEqual(media.status, Status.COMPLETED.value)
+        self.assertIsNotNone(media.end_date)
+        self.assertIsNone(media.score)
+
+    @patch("app.providers.services.get_media_metadata")
+    def test_discover_action_like_dislike(self, metadata, _mock):
+        """Like and dislike mark watched and set a score for the algo."""
+        metadata.return_value = {
+            "title": "Film",
+            "image": "http://x/i.jpg",
+            "max_progress": 1,
+        }
+        for media_id, action, score in (("601", "like", 8), ("602", "dislike", 2)):
+            self.client.post(
+                reverse("discover_action"),
+                {
+                    "media_id": media_id,
+                    "source": Sources.TMDB.value,
+                    "media_type": "movie",
+                    "action": action,
+                },
+            )
+            media = Movie.objects.get(user=self.user, item__media_id=media_id)
+            self.assertEqual(float(media.score), score)
+            self.assertEqual(media.status, Status.COMPLETED.value)
+
+    def test_discover_action_unwanted_hides(self, _mock):
+        """Don't-want titles are excluded from the taste profile."""
+        from app.models import HiddenMedia  # noqa: PLC0415
+
+        self.client.post(
+            reverse("discover_action"),
+            {
+                "media_id": "603",
+                "source": Sources.TMDB.value,
+                "media_type": "movie",
+                "action": "unwanted",
+            },
+        )
+        self.assertTrue(
+            HiddenMedia.objects.filter(
+                user=self.user, media_id="603"
+            ).exists()
+        )
+        self.assertFalse(Movie.objects.filter(user=self.user).exists())
+        profile = recs.build_profile(self.user)
+        self.assertTrue(profile.is_tracked("movie", "603"))
+
+    def test_discover_action_invalid(self, _mock):
+        """Unknown actions and media types are rejected."""
+        response = self.client.post(
+            reverse("discover_action"),
+            {"media_id": "1", "media_type": "movie", "action": "bogus"},
+        )
+        self.assertEqual(response.status_code, 400)
+        response = self.client.post(
+            reverse("discover_action"),
+            {"media_id": "1", "media_type": "anime", "action": "watched"},
+        )
+        self.assertEqual(response.status_code, 400)
+
     @patch("app.providers.services.get_media_metadata")
     def test_inline_watchlist(self, metadata, _mock):
         """Inline watchlist adds return a badge instead of redirecting."""

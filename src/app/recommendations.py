@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 import requests
 from django.utils import timezone
 
-from app.models import TV, MediaTypes, Movie, Sources, Status
+from app.models import TV, HiddenMedia, MediaTypes, Movie, Sources, Status
 from app.providers import services, tmdb
 
 logger = logging.getLogger(__name__)
@@ -369,6 +369,12 @@ def build_profile(user, *, fetch=True):
         seeds.extend(liked[:SEEDS_PER_TYPE])
         seeds.extend(disliked[:DISLIKED_SEEDS_PER_TYPE])
 
+    # Titles the user asked to never see recommended count as tracked.
+    tracked.update(
+        (hidden.media_type, str(hidden.media_id))
+        for hidden in HiddenMedia.objects.filter(user=user)
+    )
+
     if fetch and seeds:
         with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
             for seed, data in zip(seeds, executor.map(_fetch_seed, seeds), strict=True):
@@ -570,6 +576,44 @@ def _trending_fallback(profile, media_type, limit):
         for item in trending
         if not profile.is_tracked(media_type, item["media_id"])
     ][:limit]
+
+
+def lucky(profile, media_type, exclude=(), rng=None):
+    """Return a random well-rated, untracked title of a media type.
+
+    ``exclude`` holds recently picked TMDB ids so repeats are rare.
+    """
+    rng = rng or random.Random()  # noqa: S311
+    if media_type not in SUPPORTED_MEDIA_TYPES:
+        msg = f"Unsupported media type: {media_type}"
+        raise ValueError(msg)
+    exclude = {str(media_id) for media_id in exclude}
+    filters = {
+        "sort_by": "popularity.desc",
+        "vote_average.gte": 6.2,
+        "vote_count.gte": 200 if media_type == MOVIE else 100,
+    }
+
+    for _ in range(3):
+        page = rng.randint(1, 10)
+        try:
+            results = tmdb.discover(media_type, filters, page)
+        except (services.ProviderAPIError, requests.exceptions.RequestException):
+            break
+        candidates = [
+            item
+            for item in results["results"]
+            if not profile.is_tracked(media_type, item["media_id"])
+            and item["media_id"] not in exclude
+        ]
+        if candidates:
+            rng.shuffle(candidates)
+            return {
+                "media_type": media_type,
+                "pick": candidates[0],
+                "alternatives": candidates[1:7],
+            }
+    return {"media_type": media_type, "pick": None, "alternatives": []}
 
 
 def genre_choices(profile):

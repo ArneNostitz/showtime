@@ -1,0 +1,52 @@
+{% load app_tags %}
+{# Quick feedback buttons for discovery items. `item` needs media_id, source and media_type. #}
+<div class="flex flex-wrap items-center gap-1.5">
+  <button type="button"
+          hx-post="{% url 'discover_action' %}"
+          hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+          hx-vals='{"media_id": "{{ item.media_id }}", "source": "{{ item.source }}", "media_type": "{{ item.media_type }}", "action": "watched"}'
+          hx-target="closest [data-discover-item]"
+          hx-swap="outerHTML"
+          title="I've already watched this — mark it as watched"
+          aria-label="Mark as watched"
+          class="inline-flex cursor-pointer items-center gap-1 rounded-md bg-emerald-600/20 px-2 py-1 text-xs font-medium text-emerald-300 transition-colors hover:bg-emerald-600/40">
+    {% include "app/icons/checkmark.svg" with classes="w-3.5 h-3.5" %}
+    Watched
+  </button>
+  <button type="button"
+          hx-post="{% url 'discover_action' %}"
+          hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+          hx-vals='{"media_id": "{{ item.media_id }}", "source": "{{ item.source }}", "media_type": "{{ item.media_type }}", "action": "like"}'
+          hx-target="closest [data-discover-item]"
+          hx-swap="outerHTML"
+          title="I watched it and liked it"
+          aria-label="Watched and liked"
+          class="inline-flex cursor-pointer items-center gap-1 rounded-md bg-indigo-600/20 px-2 py-1 text-xs font-medium text-indigo-300 transition-colors hover:bg-indigo-600/40">
+    {% include "app/icons/thumbs-up.svg" with classes="w-3.5 h-3.5" %}
+    Like
+  </button>
+  <button type="button"
+          hx-post="{% url 'discover_action' %}"
+          hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+          hx-vals='{"media_id": "{{ item.media_id }}", "source": "{{ item.source }}", "media_type": "{{ item.media_type }}", "action": "dislike"}'
+          hx-target="closest [data-discover-item]"
+          hx-swap="outerHTML"
+          title="I watched it and didn't like it"
+          aria-label="Watched and disliked"
+          class="inline-flex cursor-pointer items-center gap-1 rounded-md bg-gray-600/30 px-2 py-1 text-xs font-medium text-gray-300 transition-colors hover:bg-gray-600/50">
+    {% include "app/icons/thumbs-down.svg" with classes="w-3.5 h-3.5" %}
+    Dislike
+  </button>
+  <button type="button"
+          hx-post="{% url 'discover_action' %}"
+          hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+          hx-vals='{"media_id": "{{ item.media_id }}", "source": "{{ item.source }}", "media_type": "{{ item.media_type }}", "action": "unwanted"}'
+          hx-target="closest [data-discover-item]"
+          hx-swap="outerHTML"
+          title="Don't recommend anything like this"
+          aria-label="Don't recommend this"
+          class="inline-flex cursor-pointer items-center gap-1 rounded-md bg-rose-600/20 px-2 py-1 text-xs font-medium text-rose-300 transition-colors hover:bg-rose-600/40">
+    {% include "app/icons/eye-closed.svg" with classes="w-3.5 h-3.5" %}
+    Don't want
+  </button>
+</div>

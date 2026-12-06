@@ -39,7 +39,7 @@ class MediaSortChoices(models.TextChoices):
     PROGRESS = "progress", "Progress"
     START_DATE = "start_date", "Start Date"
     END_DATE = "end_date", "End Date"
-    NEWEST_UNWATCHED = "newest_unwatched", "Newest Unwatched Episode"
+    NEWEST_UNWATCHED = "newest_unwatched", "New Episodes · Recently Watched"
 
 
 class MediaStatusChoices(models.TextChoices):
@@ -134,7 +134,7 @@ class User(AbstractUser):
     )
     tv_sort = models.CharField(
         max_length=20,
-        default=MediaSortChoices.SCORE,
+        default=MediaSortChoices.NEWEST_UNWATCHED,
         choices=MediaSortChoices,
     )
     tv_status = models.CharField(

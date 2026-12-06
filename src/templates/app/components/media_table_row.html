@@ -18,6 +18,15 @@
           hx-target="#{% component_id 'track' media.item media.id %}"
           hx-trigger="click once"
           @click="trackOpen = true">{% include "app/icons/edit.svg" with classes="w-4 h-4" %}</button>
+    {% if media.item.media_type == MediaTypes.MOVIE.value %}
+      <button class="w-10 h-10 bg-emerald-600 hover:bg-emerald-500 text-white rounded-md transition-colors flex items-center justify-center"
+            hx-post="{% url 'media_mark_watched' %}"
+            hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+            hx-vals='{"media_type": "{{ media.item.media_type }}", "instance_id": "{{ media.id }}"}'
+            hx-target="closest [data-media-item]"
+            hx-swap="innerHTML"
+            title="Mark as watched">{% include "app/icons/checkmark.svg" with classes="w-4 h-4" %}</button>
+    {% endif %}
   </div>
 
   {# Track Modal #}

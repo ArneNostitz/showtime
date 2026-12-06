@@ -14,6 +14,7 @@ urlpatterns = [
         views.media_list_item,
         name="medialist_item",
     ),
+    path("media_mark_watched", views.media_mark_watched, name="media_mark_watched"),
     path("search", views.media_search, name="search"),
     path(
         "details/<source:source>/<media_type:media_type>/<str:media_id>/<str:title>",
@@ -102,6 +103,8 @@ urlpatterns = [
     path("discover/for-you", views.discover_for_you, name="discover_for_you"),
     path("discover/surprise", views.discover_surprise, name="discover_surprise"),
     path("discover/mood", views.discover_mood, name="discover_mood"),
+    path("discover/lucky", views.discover_lucky, name="discover_lucky"),
+    path("discover/action", views.discover_action, name="discover_action"),
     path("serviceworker.js", views.service_worker, name="service_worker"),
     path("play", views.vidsrc_player, name="vidsrc_player"),
     path(

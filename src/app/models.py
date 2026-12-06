@@ -265,19 +265,30 @@ class MediaManager(models.Manager):
         return queryset
 
     def _sort_tv_newest_unwatched(self, queryset, user):
-        """Sort shows by their newest released episode the user hasn't reached.
+        """Sort shows with a new episode by how recently they were watched.
 
-        With VidSrc enabled only episodes VidSrc has count, so a show moves up
-        front once its new episode is actually playable.
+        Shows with a released episode the user hasn't reached (that VidSrc
+        can play, when enabled) come first, most recently watched first;
+        all other shows follow in the same order.
         """
         tv_list = list(queryset)
         self.annotate_next_episode(tv_list, check_vidsrc=user.vsembed_enabled)
-        tv_list.sort(key=lambda tv: tv.item.title.lower())
+
+        def watched_at(tv):
+            activity = tv.progressed_at or tv.created_at
+            return timezone.datetime.timestamp(activity) if activity else 0
+
         tv_list.sort(
             key=lambda tv: (
-                tv.newest_unwatched_at.timestamp() if tv.newest_unwatched_at else 0
+                tv.newest_unwatched_at is None,
+                -watched_at(tv),
+                -(
+                    tv.newest_unwatched_at.timestamp()
+                    if tv.newest_unwatched_at
+                    else 0
+                ),
+                tv.item.title.lower(),
             ),
-            reverse=True,
         )
         return tv_list
 
@@ -653,6 +664,9 @@ class MediaManager(models.Manager):
         released_episodes = {}
 
         for event in released_events:
+            # Episodes without an air date are stored at datetime.min.
+            if event.datetime.year <= 1:
+                continue
             media_id = event.item.media_id
             season_number = event.item.season_number
             episode_number = event.content_number
@@ -679,8 +693,6 @@ class MediaManager(models.Manager):
             item__media_type=MediaTypes.SEASON.value,
             item__season_number__gt=0,
             datetime__lte=timezone.now(),
-            # Episodes without an air date are stored at datetime.min.
-            datetime__year__gt=1,
             content_number__isnull=False,
         ).values(
             "item__media_id",
@@ -689,6 +701,10 @@ class MediaManager(models.Manager):
             "content_number",
             "datetime",
         ):
+            # Episodes without an air date are stored at datetime.min; skip
+            # them here because a __year lookup overflows on SQLite.
+            if event["datetime"].year <= 1:
+                continue
             key = (event["item__media_id"], event["item__source"])
             released.setdefault(key, {})[
                 (event["item__season_number"], event["content_number"])
@@ -2064,3 +2080,28 @@ class BoardGame(Media):
     """Model for board games."""
 
     tracker = FieldTracker()
+
+
+class HiddenMedia(models.Model):
+    """Media the user never wants to see in recommendations."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    source = models.CharField(max_length=20, choices=Sources)
+    media_type = models.CharField(max_length=10, choices=MediaTypes)
+    media_id = models.CharField(max_length=36)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        """Meta options for the model."""
+
+        ordering = ["user", "media_type", "media_id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "source", "media_type", "media_id"],
+                name="%(app_label)s_hiddenmedia_unique",
+            ),
+        ]
+
+    def __str__(self):
+        """Return the hidden media identifier."""
+        return f"{self.media_type} {self.source}:{self.media_id}"

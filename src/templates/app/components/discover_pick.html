@@ -1,5 +1,6 @@
 {% load app_tags %}
-<div class="flex flex-col gap-5 rounded-lg border border-gray-700 bg-[#2a2f35] p-4 shadow-lg sm:flex-row">
+<div class="flex flex-col gap-5 rounded-lg border border-gray-700 bg-[#2a2f35] p-4 shadow-lg sm:flex-row"
+     data-discover-item>
   <a href="{{ pick|media_url }}" class="block w-40 shrink-0 self-center sm:self-start">
     <img alt="{{ pick.title }}"
          class="w-full aspect-2/3 rounded-md bg-[#3e454d] object-cover"
@@ -30,20 +31,23 @@
       </div>
     {% endif %}
     {% if pick.synopsis %}<p class="line-clamp-5 text-sm text-gray-300">{{ pick.synopsis }}</p>{% endif %}
-    <div class="mt-auto flex flex-wrap items-center gap-2">
-      {% include "app/components/discover_watchlist_button.html" with item=pick %}
-      <a href="{{ pick|media_url }}"
-         class="inline-flex items-center gap-1.5 rounded-md bg-[#39404b] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#454d5a]">
-        {% include "app/icons/info.svg" with classes="w-3.5 h-3.5" %}
-        Details
-      </a>
-      <button hx-get="{{ again_url }}"
-              hx-target="#discover-results"
-              hx-indicator="#discover-results-loading"
-              class="inline-flex items-center gap-1.5 rounded-md bg-[#39404b] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#454d5a] cursor-pointer">
-        {% include "app/icons/repeat.svg" with classes="w-3.5 h-3.5" %}
-        {{ again_label }}
-      </button>
+    <div class="mt-auto flex flex-col gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        {% include "app/components/discover_watchlist_button.html" with item=pick %}
+        <a href="{{ pick|media_url }}"
+           class="inline-flex items-center gap-1.5 rounded-md bg-[#39404b] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#454d5a]">
+          {% include "app/icons/info.svg" with classes="w-3.5 h-3.5" %}
+          Details
+        </a>
+        <button hx-get="{{ again_url }}"
+                hx-target="#discover-results"
+                hx-indicator="#discover-results-loading"
+                class="inline-flex items-center gap-1.5 rounded-md bg-[#39404b] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#454d5a] cursor-pointer">
+          {% include "app/icons/repeat.svg" with classes="w-3.5 h-3.5" %}
+          {{ again_label }}
+        </button>
+      </div>
+      {% include "app/components/discover_actions.html" with item=pick %}
     </div>
   </div>
 </div>

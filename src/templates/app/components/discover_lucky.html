@@ -1,0 +1,18 @@
+{% load app_tags %}
+<div class="space-y-5">
+  {% if result.pick %}
+    {% include "app/components/discover_pick.html" with pick=result.pick label=label again_label=again_label again_url=again_url %}
+    {% if result.alternatives %}
+      <h3 class="text-lg font-semibold text-white">Also worth a shot</h3>
+      <div class="grid grid-cols-2 gap-4 sm:grid-cols-[repeat(auto-fill,minmax(150px,1fr))]">
+        {% for item in result.alternatives %}
+          {% include "app/components/discover_card.html" with item=item %}
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% else %}
+    <p class="rounded-lg bg-[#2a2f35] p-4 text-sm text-gray-400">
+      No luck this time — everything good is already on your list. Try again!
+    </p>
+  {% endif %}
+</div>
