@@ -1496,7 +1496,9 @@ def discover_action(request):
     now = timezone.now().replace(second=0, microsecond=0)
     release_date = metadata.get("release_date") or metadata.get("first_air_date")
     media.status = Status.COMPLETED.value
-    media.end_date = request.user.resolve_watch_date(now, release_date)
+    if media_type != MediaTypes.TV.value:
+        # TV derives end_date from its episodes; setting status creates them.
+        media.end_date = request.user.resolve_watch_date(now, release_date)
     if action in DISCOVER_SCORES:
         media.score = DISCOVER_SCORES[action]
     media.save()

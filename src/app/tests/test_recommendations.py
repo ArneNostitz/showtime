@@ -465,6 +465,30 @@ class DiscoverViewTests(RecommendationsTestBase):
         profile = recs.build_profile(self.user)
         self.assertTrue(profile.is_tracked("movie", "603"))
 
+    @patch("app.models.TV._completed")
+    @patch("app.providers.services.get_media_metadata")
+    def test_discover_action_tv(self, metadata, _completed, _mock):
+        """Watched works for shows too; _completed builds the seasons."""
+        metadata.return_value = {
+            "title": "Show",
+            "image": "http://x/i.jpg",
+            "first_air_date": "2020-01-01",
+            "max_progress": 20,
+        }
+        response = self.client.post(
+            reverse("discover_action"),
+            {
+                "media_id": "700",
+                "source": Sources.TMDB.value,
+                "media_type": "tv",
+                "action": "watched",
+            },
+        )
+        self.assertContains(response, "Marked as watched")
+        media = TV.objects.get(user=self.user, item__media_id="700")
+        self.assertEqual(media.status, Status.COMPLETED.value)
+        _completed.assert_called_once()
+
     def test_discover_action_invalid(self, _mock):
         """Unknown actions and media types are rejected."""
         response = self.client.post(
