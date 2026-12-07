@@ -36,11 +36,6 @@
   const PROBE_TIMEOUT_MS = 4000;
   const ACTIVATION_POLL_MS = 5;
   const MISSING_TEXT = "No media yet";
-  // Ad-free embed played instead of the VidSrc wrapper (which serves Adcash
-  // popunders and anti-devtools scripts). VidSrc is still used for the
-  // availability lookup above; only TMDB-id titles can be mapped.
-  // (VidLink was rejected: its stream API is gated behind its own ad token.)
-  const ALT_EMBED_BASE = "https://vidfast.pro";
   const SCRIPT_DATA = (document.currentScript && document.currentScript.dataset) || {};
   const PLAYER_URL = SCRIPT_DATA.playerUrl || "";
   const HOME_URL = SCRIPT_DATA.homeUrl || "/";
@@ -148,17 +143,6 @@
       if (covered === false) return { status: "missing", domain: show.domain };
     }
     return lookup(url.host, infoPath(ref));
-  }
-
-  /** Map a VidSrc embed URL to the ad-free embed, or null if not possible. */
-  function altEmbedUrl(url) {
-    const ref = parseEmbed(url);
-    if (!ref || !/^\d+$/.test(ref.id)) return null;
-    if (ref.type === "movie") return `${ALT_EMBED_BASE}/movie/${ref.id}`;
-    if (ref.season !== undefined) {
-      return `${ALT_EMBED_BASE}/tv/${ref.id}/${ref.season}/${ref.episode}`;
-    }
-    return null;
   }
 
   function markMissing(link) {
@@ -283,7 +267,7 @@
     url.host = result.domain;
 
     const iframe = document.createElement("iframe");
-    iframe.src = altEmbedUrl(url) || url.toString();
+    iframe.src = url.toString();
     iframe.setAttribute("allow", "autoplay; fullscreen; picture-in-picture; encrypted-media");
     iframe.setAttribute("allowfullscreen", "");
     iframe.setAttribute("referrerpolicy", "origin");
